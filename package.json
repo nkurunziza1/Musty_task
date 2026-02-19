@@ -1,0 +1,20 @@
+{
+  "name": "rpa-pdf-crawler",
+  "version": "1.0.0",
+  "description": "RPA process to extract PDF data from a target website (Quest 1 - Crawling). Target: ≤16s, stretch: ≤8s.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "crawl": "node src/index.js",
+    "test": "node src/index.js --dry-run"
+  },
+  "keywords": ["rpa", "crawler", "pdf", "playwright", "automation"],
+  "author": "Nkurunziza Alexandre",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
