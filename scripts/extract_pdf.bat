@@ -1,12 +1,13 @@
 @echo off
-REM One-click run on Windows. Ensure .env is configured first.
+REM Quest 1: Extract PDFs from the target website (crawl). PDFs saved to RPA_OUTPUT_DIR.
 cd /d "%~dp0.."
 if not exist .env (
-  echo Copy .env.example to .env and set RPA_BASE_URL and RPA_SEARCH_ADDRESS.
+  echo Copy .env.example to .env and set RPA_BASE_URL.
   copy .env.example .env
   echo Edit .env and run this script again.
   pause
   exit /b 1
 )
-call npm start
+echo Extracting PDFs from target site...
+call npm run crawl
 pause
