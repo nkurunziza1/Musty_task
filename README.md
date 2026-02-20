@@ -22,7 +22,7 @@ Step-by-step: **clone** → **extract PDFs** from a site → **merge** them into
 **Run:**
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/nkurunziza1/Musty_task.git
 cd musty_tasks
 npm install
 npx playwright install chromium
