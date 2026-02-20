@@ -1,4 +1,3 @@
-
 import './loadEnv.js';
 import { PDFDocument } from 'pdf-lib';
 import { readdirSync, readFileSync, mkdirSync, writeFileSync } from 'fs';

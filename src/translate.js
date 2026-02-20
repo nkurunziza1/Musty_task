@@ -12,7 +12,6 @@ function log(msg) {
   console.log(`[${elapsed}s] ${msg}`);
 }
 
-/** Extract text from image-based PDF using OCR (Korean). Used when pdf-parse returns no text. Requires GraphicsMagick. */
 async function extractTextViaOcr(pdfBuffer, numpages = 99) {
   const { fromBuffer } = await import('pdf2pic');
   const { createWorker } = await import('tesseract.js');
@@ -131,7 +130,6 @@ async function run() {
     }
   }
   let translatedText = translated.trim() || text;
-  // StandardFonts.Helvetica (WinAnsi) only supports Latin-1; replace other chars so PDF build doesn't throw
   translatedText = translatedText.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
 
   log('Building translated PDF...');

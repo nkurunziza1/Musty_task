@@ -14,9 +14,6 @@ function log(msg) {
   console.log(`[${elapsed}s] ${msg}`);
 }
 
-/**
- * Ensures output directory exists. Uses absolute path for consistent behavior on Windows.
- */
 function ensureOutputDir() {
   const dir = path.resolve(config.outputDir);
   mkdirSync(dir, { recursive: true });
@@ -24,18 +21,12 @@ function ensureOutputDir() {
   return dir;
 }
 
-/**
- * Collect PDF links from the current page (selector-based).
- */
 async function collectPdfLinksFromPage(page) {
   return page.locator(selectors.pdfLinks).evaluateAll((anchors) =>
     anchors.map((a) => ({ href: a.href, text: a.textContent?.trim() || a.href }))
   );
 }
 
-/**
- * Probe a URL with HEAD request; return true if Content-Type is application/pdf. Follows one redirect.
- */
 function isPdfUrl(href, timeout = 5000) {
   return new Promise((resolve) => {
     try {
@@ -68,9 +59,6 @@ function isPdfUrl(href, timeout = 5000) {
   });
 }
 
-/**
- * When no selector-based PDF links found, collect all same-origin links and detect PDFs by Content-Type.
- */
 async function collectPdfLinksByProbing(page, baseUrl, maxProbe = 40) {
   const baseOrigin = new URL(baseUrl).origin;
   const candidates = await page.locator('a[href^="http"]').evaluateAll((anchors, origin) => {
@@ -100,9 +88,6 @@ async function collectPdfLinksByProbing(page, baseUrl, maxProbe = 40) {
   return pdfLinks;
 }
 
-/**
- * Run the RPA crawl: navigate (and optionally search), collect PDF links from page(s), download and save.
- */
 async function run() {
   const outputDir = ensureOutputDir();
   const { baseUrl, useSearch, searchAddress, headless, pageLoadTimeout, navigationTimeout, maxPagesToCrawl } = config;
@@ -173,11 +158,9 @@ async function run() {
       return { count: result.ok ? 1 : 0, paths: result.ok ? [filepath] : [], elapsed: (performance.now() - startTime) / 1000 };
     }
 
-    // ——— Step 1: Go to target site ———
     log(`Navigating to ${baseUrl}`);
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
 
-    // ——— Step 2: Optional search (only when RPA_USE_SEARCH=true) ———
     if (useSearch && searchAddress) {
       log(`Searching for: "${searchAddress}"`);
       const searchInput = page.locator(selectors.searchInput).first();
@@ -198,7 +181,6 @@ async function run() {
       log('Crawl mode: extracting all PDFs from page content (no search).');
     }
 
-    // ——— Step 3: Collect PDF links (from this page and optionally more pages) ———
     const seen = new Set();
     let pdfLinks = await collectPdfLinksFromPage(page);
     pdfLinks.forEach((l) => seen.add(l.href));

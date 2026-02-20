@@ -2,6 +2,8 @@
 
 Step-by-step: **clone** → **extract PDFs** from a site → **merge** them into one file → **translate** (Korean → English).
 
+**[Watch presentation (Loom)](https://www.loom.com/share/bc72fff0729a46ccb1cc6e851e88d820)**
+
 ---
 
 ## Prerequisites
