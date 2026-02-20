@@ -2,6 +2,8 @@ import './loadEnv.js';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
+import https from 'https';
+import http from 'http';
 import { config } from '../config.js';
 import { selectors } from './selectors.js';
 
@@ -23,12 +25,79 @@ function ensureOutputDir() {
 }
 
 /**
- * Collect PDF links from the current page.
+ * Collect PDF links from the current page (selector-based).
  */
 async function collectPdfLinksFromPage(page) {
   return page.locator(selectors.pdfLinks).evaluateAll((anchors) =>
     anchors.map((a) => ({ href: a.href, text: a.textContent?.trim() || a.href }))
   );
+}
+
+/**
+ * Probe a URL with HEAD request; return true if Content-Type is application/pdf. Follows one redirect.
+ */
+function isPdfUrl(href, timeout = 5000) {
+  return new Promise((resolve) => {
+    try {
+      const u = new URL(href);
+      const lib = u.protocol === 'https:' ? https : http;
+      const doHead = (url) => {
+        const req = lib.request(
+          url,
+          { method: 'HEAD', timeout, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RPA-PDF-Crawler)' } },
+          (res) => {
+            if (res.statusCode >= 301 && res.statusCode <= 308 && res.headers.location) {
+              try {
+                const next = new URL(res.headers.location, url);
+                if (next.origin === new URL(url).origin || next.href !== url) return doHead(next.href);
+              } catch (_) {}
+            }
+            const ct = (res.headers['content-type'] || '').toLowerCase();
+            resolve(ct.includes('application/pdf') || (res.headers['content-disposition'] || '').toLowerCase().includes('.pdf'));
+          }
+        );
+        req.on('error', () => resolve(false));
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+        req.setTimeout(timeout);
+        req.end();
+      };
+      doHead(href);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * When no selector-based PDF links found, collect all same-origin links and detect PDFs by Content-Type.
+ */
+async function collectPdfLinksByProbing(page, baseUrl, maxProbe = 40) {
+  const baseOrigin = new URL(baseUrl).origin;
+  const candidates = await page.locator('a[href^="http"]').evaluateAll((anchors, origin) => {
+    const out = [];
+    const seen = new Set();
+    for (const a of anchors) {
+      try {
+        const u = new URL(a.href);
+        if (u.origin !== origin && !a.href.toLowerCase().includes('pdf')) continue;
+        if (seen.has(u.href)) continue;
+        seen.add(u.href);
+        out.push({ href: u.href, text: a.textContent?.trim() || u.href });
+      } catch (_) {}
+    }
+    return out.slice(0, 60);
+  }, baseOrigin);
+
+  const pdfLinks = [];
+  for (let i = 0; i < Math.min(candidates.length, maxProbe); i++) {
+    const { href, text } = candidates[i];
+    if (href.toLowerCase().endsWith('.pdf')) {
+      pdfLinks.push({ href, text });
+      continue;
+    }
+    if (await isPdfUrl(href)) pdfLinks.push({ href, text });
+  }
+  return pdfLinks;
 }
 
 /**
@@ -54,6 +123,56 @@ async function run() {
   page.setDefaultNavigationTimeout(pageLoadTimeout);
 
   try {
+    const baseUrlLower = baseUrl.toLowerCase();
+    const isDirectPdf =
+      baseUrlLower.endsWith('.pdf') || baseUrlLower.includes('.pdf?') || (await isPdfUrl(baseUrl));
+
+    if (isDirectPdf) {
+      log(`Base URL is a direct PDF; downloading without loading page.`);
+      const { downloadTimeout, maxPdfSizeBytes, downloadRetry } = config;
+      const filename =
+        sanitizeFilename(path.basename(new URL(baseUrl).pathname) || 'document') +
+        (baseUrlLower.endsWith('.pdf') ? '' : '.pdf');
+      const filepath = path.join(outputDir, filename);
+
+      const downloadOne = async () => {
+        const response = await page.request.get(baseUrl, { timeout: downloadTimeout });
+        if (!response.ok()) return { ok: false, skip: `HTTP ${response.status()}` };
+        const contentLength = response.headers()['content-length'];
+        const size = contentLength ? parseInt(contentLength, 10) : 0;
+        if (maxPdfSizeBytes > 0 && size > maxPdfSizeBytes) {
+          return { ok: false, skip: `size ${(size / 1024 / 1024).toFixed(1)}MB > max` };
+        }
+        const buffer = await response.body();
+        writeFileSync(filepath, buffer);
+        return { ok: true };
+      };
+
+      let result;
+      try {
+        result = await downloadOne();
+      } catch (err) {
+        if (downloadRetry) {
+          try {
+            result = await downloadOne();
+          } catch (retryErr) {
+            await browser.close();
+            log(`Failed: ${retryErr.message}`);
+            throw retryErr;
+          }
+        } else throw err;
+      }
+      await browser.close();
+      if (result.ok) {
+        log(`Saved: ${filename}`);
+        const elapsed = (performance.now() - startTime) / 1000;
+        log(`Done. 1 PDF saved in ${elapsed.toFixed(2)}s.`);
+      } else {
+        log(`Skip: ${result.skip}`);
+      }
+      return { count: result.ok ? 1 : 0, paths: result.ok ? [filepath] : [], elapsed: (performance.now() - startTime) / 1000 };
+    }
+
     // ——— Step 1: Go to target site ———
     log(`Navigating to ${baseUrl}`);
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
@@ -108,6 +227,17 @@ async function run() {
           });
         } catch (_) {}
       }
+    }
+
+    if (pdfLinks.length === 0 && config.detectPdfByContentType !== false) {
+      log('No PDF links from selector. Probing page links by Content-Type...');
+      const probed = await collectPdfLinksByProbing(page, baseUrl);
+      probed.forEach((l) => {
+        if (!seen.has(l.href)) {
+          seen.add(l.href);
+          pdfLinks.push(l);
+        }
+      });
     }
 
     if (pdfLinks.length === 0) {

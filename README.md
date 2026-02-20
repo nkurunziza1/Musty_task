@@ -1,174 +1,188 @@
-# RPA PDF Crawler — Quest 1: Crawling
+# RPA PDF Crawler — Task 1, 2, 3 & 4
 
-RPA process to **extract PDF files** from a target website and **save them locally**. Two modes: **whole data** (default — get all PDFs from the page content, no search) or **search mode** (search for an address first, then get PDFs). Built for performance: **target ≤16s**, stretch **≤8s**.
+Step-by-step: **clone** → **extract PDFs** from a site → **merge** them into one file → **translate** (Korean → English).
 
 ---
 
-## Requirements
+## Prerequisites
 
 - **Node.js** 18+
-- **Windows** (as per task; the script runs on macOS/Linux too, but submission expects Windows)
-- **Playwright** (browsers installed once via `npx playwright install chromium`)
+- **Playwright:** after `npm install`, run `npx playwright install chromium`
+- **Task 3 (translate) only:** for image-only PDFs (e.g. TOPIK), install **GraphicsMagick** and **Ghostscript:**  
+  `brew install graphicsmagick ghostscript` (macOS) or `apt install graphicsmagick ghostscript` (Linux)
 
 ---
 
-## Quick Start
+## Task 4 — Clone (one-time setup)
 
-### 1. Clone and install
+**Goal:** Get the repo and install dependencies.
+
+**Run:**
 
 ```bash
 git clone <your-repo-url>
-cd rpa-pdf-crawler
+cd musty_tasks
 npm install
 npx playwright install chromium
+cp .env.example .env
 ```
 
-### 2. Configure target site
+Edit `.env`: set the URLs/paths for Task 1–3 below (or leave defaults and use the test links).
 
-Copy the example env and edit:
+---
 
-```bash
-copy .env.example .env
-```
+## Task 1 — Extract PDFs (crawl)
 
-Edit `.env`:
+**Goal:** Download PDFs from a target page into a folder.
+
+**Test link (example):**  
+[https://sample-files.com/documents/pdf/](https://sample-files.com/documents/pdf/)
+
+**Configure (in `.env`):**
 
 ```env
-RPA_BASE_URL=https://your-actual-target-site.com
-RPA_OUTPUT_DIR=C:/rpa-output
+RPA_BASE_URL=https://sample-files.com/documents/pdf/
+RPA_OUTPUT_DIR=./output/pdfs
 ```
 
-- **Default (whole data):** The crawler opens the site and extracts all PDF links from the page — no search step.
-- **Search mode:** Set `RPA_USE_SEARCH=true` and `RPA_SEARCH_ADDRESS=Your address` to search first, then collect PDFs from results.
-
-On Windows you can use forward slashes in paths (`C:/rpa-output`) or escaped backslashes.
-
-### 3. Run the crawler
-
-```bash
-npm start
-```
-
-Or:
+**Run:**
 
 ```bash
 npm run crawl
 ```
 
-PDFs are saved under `RPA_OUTPUT_DIR` (default: `./output`). The console prints elapsed time and whether the 16s / 8s target was met.
+Or: `./scripts/extract_pdf.sh` (Mac) / `scripts\extract_pdf.bat` (Windows).
 
----
+**Result:** PDFs are saved in `RPA_OUTPUT_DIR`. Console shows how many and elapsed time (target ≤16s).
 
-## Project structure
+**Note:** If you set `RPA_BASE_URL` to a **direct PDF URL** (e.g. a `.pdf` link), the script downloads that single file without opening a page.
 
-```
-.
-├── config.js           # Central config (env-based)
-├── .env.example        # Env template
-├── .env                # Your secrets (create from .env.example)
-├── package.json
-├── README.md
-└── src/
-    ├── loadEnv.js      # Optional .env loader
-    ├── selectors.js    # CSS selectors for search box, button, PDF links
-    └── index.js        # Main RPA script
-```
+### Run crawl on a schedule (cron)
 
----
+The cron job runs **only Task 1 (crawl)**. It does not run merge or translate.
 
-## Configuration
-
-| Variable | Description | Default |
-|----------|-------------|--------|
-| `RPA_BASE_URL` | Target website URL | `https://example.com` |
-| `RPA_USE_SEARCH` | `true` = search then PDFs; `false`/unset = get all PDFs from page (whole data) | (false) |
-| `RPA_SEARCH_ADDRESS` | Address or search term — only when `RPA_USE_SEARCH=true` | — |
-| `RPA_MAX_PAGES` | When not using search: max pages to crawl for PDFs (1 = base URL only) | `1` |
-| `RPA_OUTPUT_DIR` | Where to save PDFs | `./output` |
-| `RPA_HEADLESS` | Set to `false` to see the browser | (headless) |
-| `RPA_PAGE_LOAD_TIMEOUT` | Page load timeout (ms) | `15000` |
-| `RPA_NAVIGATION_TIMEOUT` | Navigation timeout (ms) | `10000` |
-| `RPA_SELECTOR_SEARCH_INPUT` | CSS selector for search input | (see selectors.js) |
-| `RPA_SELECTOR_SEARCH_BUTTON` | CSS selector for submit button | (see selectors.js) |
-| `RPA_SELECTOR_PDF_LINKS` | CSS selector for PDF links | `a[href$=".pdf"]` etc. |
-| `RPA_SELECTOR_RESULTS_CONTAINER` | Optional container for results | (none) |
-| `RPA_DOWNLOAD_TIMEOUT` | Timeout per PDF download (ms) | `60000` |
-| `RPA_MAX_PDF_SIZE_BYTES` | Skip PDFs larger than this (0 = no limit) | `0` |
-| `RPA_DOWNLOAD_RETRY` | Retry failed downloads once | (true) |
-
----
-
-## Customizing selectors
-
-If the default selectors don’t match your target site:
-
-1. Open the site in Chrome, press **F12** (DevTools).
-2. Find the **search input** (e.g. `input#address`), **search button**, and **PDF links**.
-3. Set env vars or edit `src/selectors.js`:
+**Option A — Cron (e.g. daily at 9:00 AM)** — set in `.env`:
 
 ```env
-RPA_SELECTOR_SEARCH_INPUT=#address
-RPA_SELECTOR_SEARCH_BUTTON=button.search-btn
-RPA_SELECTOR_PDF_LINKS=a[href*=".pdf"]
-RPA_SELECTOR_RESULTS_CONTAINER=.results
+RPA_CRON_SCHEDULE="0 9 * * *"
 ```
 
-Or in `src/selectors.js`:
+**Option B — Every N seconds (e.g. every 10 seconds, for testing)** — set in `.env`:
 
-```js
-export const selectors = {
-  searchInput: '#address',
-  searchButton: 'button.search-btn',
-  pdfLinks: 'a[href*=".pdf"]',
-  resultsContainer: '.results',
-};
+```env
+RPA_CRON_INTERVAL_SECONDS=10
 ```
 
----
-
-## Performance (≤16s / ≤8s)
-
-- **Single browser, one context** — no extra browser instances.
-- **Direct PDF fetch** — uses `page.request.get()` for PDF URLs instead of opening new tabs.
-- **`domcontentloaded`** for initial page — avoid waiting for full “load” when not needed.
-- **Short timeouts** — fail fast; tune `RPA_PAGE_LOAD_TIMEOUT` and `RPA_NAVIGATION_TIMEOUT` per site.
-- **Headless by default** — faster than headed; set `RPA_HEADLESS=false` only for debugging.
-- **Reuse session (optional)** — set `RPA_USER_DATA_DIR` to a folder to reuse profile between runs (can speed up repeat tests).
-
-If the site uses **click-to-download** (no direct PDF URL), the script can be adapted to use `page.waitForEvent('download')` and then `download.saveAs()`; see Playwright [Download](https://playwright.dev/docs/api/class-download) API.
-
----
-
-## One-shot run
-
-**macOS / Linux:**
+If both are set, the interval (seconds) is used. Run the scheduler (keeps running until Ctrl+C):
 
 ```bash
-./scripts/run.sh
+npm run schedule
 ```
 
-**Windows** (Command Prompt or PowerShell in the project folder):
+Cron format: `minute hour day-of-month month day-of-week`. Examples:
 
-```cmd
-npm install
-npx playwright install chromium
-copy .env.example .env
-REM Edit .env with notepad or your editor
-npm start
-```
+| Schedule      | Meaning            |
+|---------------|--------------------|
+| `0 9 * * *`   | Every day at 9:00 AM |
+| `0 */6 * * *`| Every 6 hours     |
+| `30 8 * * 1-5`| 8:30 AM on weekdays |
 
-Or double-click `scripts/run.bat` after configuring `.env`.
+Leave `RPA_CRON_SCHEDULE` empty or unset to disable. For production, run `npm run schedule` under a process manager (e.g. systemd, pm2) or add a system crontab entry that runs `npm run crawl` at your desired time.
 
 ---
 
-## Deliverables checklist
+## Task 2 — Merge PDFs
 
-1. **Code** — This repo (Github link).
-2. **Instructions** — This README (setup and usage).
-3. **Loom video** — Record the RPA process and performance (e.g. run `npm start` and show time and saved PDFs).
+**Goal:** Combine all PDFs from the extract folder into one PDF.
+
+**Configure (in `.env`):**
+
+```env
+RPA_OUTPUT_DIR=./output/pdfs
+RPA_MERGED_DOCS=./output/merged_docs
+RPA_MERGED_FILENAME=merged.pdf
+```
+
+Source for merge = `RPA_OUTPUT_DIR` (same as Task 1 output). Merged file goes to `RPA_MERGED_DOCS`.
+
+**Run:**
+
+```bash
+npm run merge
+```
+
+Or: `./scripts/merge_pdf.sh` (Mac) / `scripts\merge_pdf.bat` (Windows).
+
+**Result:** One PDF at `./output/merged_docs/merged.pdf` (or your `RPA_MERGED_FILENAME`).
+
+**Optional:** Run Task 1 then Task 2 in one go: `npm run crawl:merge`
 
 ---
 
-## License
+## Task 3 — Translate PDF (Korean → English)
 
-MIT.
+**Goal:** Take a Korean PDF, extract text (or OCR if image-only), translate to English, and write a new PDF.
+
+**Test link (example — direct Korean PDF):**  
+[https://www.topikguide.com/TOPIK-Papers/96th-TOPIK-II-Writing-Test-Paper.pdf](https://www.topikguide.com/TOPIK-Papers/96th-TOPIK-II-Writing-Test-Paper.pdf)
+
+**Option A — Translate the merged file from Task 2**  
+Leave defaults: source = `RPA_MERGED_DOCS/merged.pdf`, output = `RPA_KOREA_TRANSLATED/translated.pdf`.
+
+**Option B — Translate a specific PDF (e.g. the TOPIK test link)**  
+1. Download the PDF or run Task 1 with `RPA_BASE_URL=https://www.topikguide.com/TOPIK-Papers/96th-TOPIK-II-Writing-Test-Paper.pdf` so it lands in `output/pdfs`.  
+2. Either copy it to `output/merged_docs/merged.pdf`, or set in `.env`:
+
+```env
+RPA_TRANSLATE_SOURCE=./output/pdfs/96th-TOPIK-II-Writing-Test-Paper.pdf
+RPA_KOREA_TRANSLATED=./output/korea_translated
+RPA_TRANSLATE_OUTPUT_FILENAME=translated.pdf
+```
+
+**Run:**
+
+```bash
+npm run translate
+```
+
+Or: `./scripts/translate_pdf.sh` (Mac) / `scripts\translate_pdf.bat` (Windows).
+
+**Result:** Translated PDF at `./output/korea_translated/translated.pdf`.
+
+**Image-only PDFs (e.g. TOPIK):** If the PDF has no selectable text, the script uses OCR (Korean). You must have **GraphicsMagick** and **Ghostscript** installed (see Prerequisites).
+
+---
+
+## Config summary
+
+| Use case | Key `.env` vars |
+|----------|------------------|
+| **Task 4** | — (clone, install, copy `.env`) |
+| **Task 1** | `RPA_BASE_URL`, `RPA_OUTPUT_DIR` |
+| **Task 1 (cron)** | `RPA_CRON_SCHEDULE` or `RPA_CRON_INTERVAL_SECONDS` |
+| **Task 2** | `RPA_OUTPUT_DIR`, `RPA_MERGED_DOCS`, `RPA_MERGED_FILENAME` |
+| **Task 3** | `RPA_TRANSLATE_SOURCE` (optional), `RPA_KOREA_TRANSLATED`, `RPA_TRANSLATE_OUTPUT_FILENAME` |
+
+Other options (timeouts, headless, selectors, etc.) are in `.env.example`.
+
+---
+
+## Project layout
+
+```
+├── .env.example
+├── .env
+├── config.js
+├── package.json
+├── README.md
+├── scripts/
+│   ├── extract_pdf.sh / .bat   # Task 1
+│   ├── merge_pdf.sh / .bat     # Task 2
+│   └── translate_pdf.sh / .bat # Task 3
+└── src/
+    ├── index.js     # Task 1 — crawl
+    ├── scheduler.js # Task 1 — cron (npm run schedule)
+    ├── merge.js     # Task 2 — merge
+    └── translate.js # Task 3 — translate
+```
+---

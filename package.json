@@ -7,14 +7,30 @@
   "scripts": {
     "start": "node src/index.js",
     "crawl": "node src/index.js",
-    "test": "node src/index.js --dry-run"
+    "merge": "node src/merge.js",
+    "crawl:merge": "node src/index.js && node src/merge.js",
+    "test": "node src/index.js --dry-run",
+    "translate": "node src/translate.js",
+    "schedule": "node src/scheduler.js"
   },
-  "keywords": ["rpa", "crawler", "pdf", "playwright", "automation"],
+  "keywords": [
+    "rpa",
+    "crawler",
+    "pdf",
+    "playwright",
+    "automation"
+  ],
   "author": "Nkurunziza Alexandre",
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "playwright": "^1.49.0"
+    "@vitalets/google-translate-api": "^9.2.1",
+    "node-cron": "^4.2.1",
+    "pdf-lib": "^1.17.1",
+    "pdf-parse": "^1.1.1",
+    "pdf2pic": "^3.2.0",
+    "playwright": "^1.49.0",
+    "tesseract.js": "^7.0.0"
   }
 }
